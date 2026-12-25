@@ -26,6 +26,7 @@ select pg_temp.fails($q$update qr_codes set code='AAAA'$q$,'permission denied');
 
 insert into fees(restaurant_id,name,kind,value) values (pg_temp.g('rid')::uuid,'Packing','flat',2000),(pg_temp.g('rid')::uuid,'Zero','flat',0);
 insert into fees(restaurant_id,name,kind,value,optional) values (pg_temp.g('rid')::uuid,'Service charge','percent',10,true);
+insert into fees(restaurant_id,type,name,kind,value,optional,min_subtotal) values (pg_temp.g('rid')::uuid,'discount','Friends','percent',10,true,0),(pg_temp.g('rid')::uuid,'discount','Big table','flat',5000,false,100000);
 select pg_temp.fails($q$update fees set value=101 where kind='percent'$q$,'check');
 -- guest
 set local role anon; select pg_temp.ok(invite_info(pg_temp.g('inv')::uuid)->>'restaurant'='Test Dhaba' and invite_info(pg_temp.g('inv')::uuid)->>'invited_by'='owner@test.in','invite says who and where');
@@ -66,12 +67,17 @@ select pg_temp.ok(jsonb_array_length(staff_live(pg_temp.g('rid')::uuid)#>'{sessi
 insert into v select 'sid', staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,id}';
 select set_item_status(array(select id from order_items),'accepted');
 select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,bill,total}')::int=46100,'(3x60+240)*1.05 + 20 packing, optional off');
-select pg_temp.ok(jsonb_array_length(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,bill,fees}')=3,'zero fee hidden');
+select pg_temp.ok(jsonb_array_length(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,bill,fees}')=4,'zero fee and unmet minimum hidden');
+set local role anon; set local request.uid=''; select pg_temp.ok(table_state(pg_temp.g('tok')::uuid)#>>'{bill,fees}' not like '%Friends%','guest not told of staff discount'); set local role authenticated; set local request.uid = '00000000-0000-0000-0000-000000000003';
 insert into v select e->>'name', e->>'id' from jsonb_array_elements(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,bill,fees}') e;
 select pg_temp.fails(format('select staff_fee(%L,%L,false)',pg_temp.g('sid'),pg_temp.g('GST')),'not optional');
 set local role anon; select guest_fee(pg_temp.g('tok')::uuid,pg_temp.g('Service charge')::uuid,true);
 select pg_temp.ok((table_state(pg_temp.g('tok')::uuid)#>>'{bill,total}')::int=50300,'guest adds 42 service, not taxed');
+select pg_temp.fails(format('select guest_fee(%L,%L,true)',pg_temp.g('tok'),pg_temp.g('Friends')),'Only the staff');
 set local role authenticated; select staff_fee(pg_temp.g('sid')::uuid,pg_temp.g('Service charge')::uuid,false);
+select staff_fee(pg_temp.g('sid')::uuid,pg_temp.g('Friends')::uuid,true);
+select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,bill,total}')::int=41690,'(420-42)*1.05 + 20: tax on the reduced price');
+select staff_fee(pg_temp.g('sid')::uuid,pg_temp.g('Friends')::uuid,false);
 select pg_temp.ok(jsonb_array_length(staff_bills(pg_temp.g('rid')::uuid,now()-interval '1 day',now()+interval '1 day'))=1,'open bill listed');
 update fees set value=50;
 update menu_items set price=1; -- silently filtered: staff are not owners

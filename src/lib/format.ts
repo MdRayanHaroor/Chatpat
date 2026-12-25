@@ -5,6 +5,9 @@ export const rupees = (paise: number) =>
 
 export const feeLabel = (f: { name: string; kind: "percent" | "flat"; value: number }) => (f.kind === "percent" ? `${f.name} (${Number(f.value)}%)` : f.name);
 
+/** Discounts show as money off. */
+export const signed = (f: { type: "fee" | "discount"; amount: number }) => (f.type === "discount" ? `-${rupees(f.amount)}` : rupees(f.amount));
+
 export const minutesSince = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
 export const ago = (iso: string, now = Date.now()) => {
   const m = minutesSince(iso, now);

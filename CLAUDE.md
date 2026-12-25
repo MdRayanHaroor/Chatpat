@@ -10,7 +10,7 @@ QR table ordering for many restaurants. Read README.md first, and AGENTS.md for 
 - **Orders wait for staff to accept.** This is the protection against someone ordering from home with an old link.
 - **"I've paid" is only a claim.** Staff confirm it in `close_session`.
 - The address inside QR codes lives in `platform.site_url`, edited at `/super`. Super admins are only ever added by SQL.
-- Fees live in `fees` and are copied onto a visit when it opens. A service charge must stay optional and off by default (CCPA guidelines, upheld by the Delhi High Court in 2025), and GST is never charged on it: every fee is worked out on food only.
+- Fees live in `fees` and are copied onto a visit when it opens. A service charge must stay optional and off by default (CCPA guidelines, upheld by the Delhi High Court in 2025), and GST is never charged on it: every fee is worked out on food only, after discounts. Discounts are rows in the same table (`type = 'discount'`).
 - Sign-up does not verify emails. Never grant access because an email matches: staff join through a secret invite link (`accept_invite`).
 - Every table has row level security by `restaurant_id`. Owners set up, staff operate.
 

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useAction } from "@/components/providers";
 import { Button, ConfirmButton, StatusChip } from "@/components/ui";
-import { ago, feeLabel, isBilled, isGone, NEXT, REQUESTS, rupees } from "@/lib/format";
+import { ago, feeLabel, isBilled, isGone, NEXT, REQUESTS, rupees, signed } from "@/lib/format";
 import { rpc } from "@/lib/supabase";
 import type { DiningTable, LiveSession, PayMethod, Status } from "@/lib/types";
 import { allItems, useLive } from "./live";
@@ -65,9 +65,9 @@ export function TablePanel({ table, session, now }: { table: DiningTable; sessio
         <section className="rounded-3xl border-2 border-dashed border-line p-4">
           <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">{rupees(bill.subtotal)}</span></div>
           {bill.fees.map((f) => (
-            <div key={f.id} className="flex items-center justify-between gap-2"><span className={f.on ? "" : "text-soft"}>{feeLabel(f)}</span>
-              <span className="flex items-center gap-3">{f.optional && <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => act(async () => { await rpc("staff_fee", { p_session: session.id, p_fee: f.id, p_on: !f.on }); await refresh(); })}>{f.on ? "Remove" : "Add if asked"}</button>}
-                <span className={`tabular-nums ${f.on ? "" : "text-soft line-through"}`}>{rupees(f.amount)}</span></span></div>
+            <div key={f.id} className="flex items-center justify-between gap-2"><span className={!f.on ? "text-soft" : f.type === "discount" ? "font-semibold text-leaf" : ""}>{feeLabel(f)}</span>
+              <span className="flex items-center gap-3">{f.optional && <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => act(async () => { await rpc("staff_fee", { p_session: session.id, p_fee: f.id, p_on: !f.on }); await refresh(); })}>{f.on ? "Remove" : f.type === "discount" ? "Give discount" : "Add if asked"}</button>}
+                <span className={`tabular-nums ${f.on ? "" : "text-soft line-through"}`}>{signed(f)}</span></span></div>
           ))}
           <div className="flex items-baseline justify-between font-display text-2xl font-extrabold"><span>Total</span><span className="tabular-nums">{rupees(bill.total)}</span></div>
           {payment?.status === "claimed" && (

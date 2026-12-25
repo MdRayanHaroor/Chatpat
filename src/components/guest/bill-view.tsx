@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { useAction, useToast } from "@/components/providers";
 import { Button, Empty, Sheet, Toggle } from "@/components/ui";
-import { feeLabel, isBilled, rupees } from "@/lib/format";
+import { feeLabel, isBilled, rupees, signed } from "@/lib/format";
 import { rpc } from "@/lib/supabase";
 import type { PayMethod, TableState } from "@/lib/types";
 
@@ -66,12 +66,12 @@ export function BillView({ state, token, refresh, onMenu }: { state: TableState;
       </ul>
       <dl className="mt-2 space-y-1 border-t-2 border-dashed border-line pt-3">
         <div className="flex justify-between"><dt>Subtotal</dt><dd className="tabular-nums">{rupees(bill.subtotal)}</dd></div>
-        {bill.fees.filter((f) => f.on).map((f) => <div key={f.id} className="flex justify-between"><dt>{feeLabel(f)}</dt><dd className="tabular-nums">{rupees(f.amount)}</dd></div>)}
+        {bill.fees.filter((f) => f.on).map((f) => <div key={f.id} className={`flex justify-between ${f.type === "discount" ? "font-semibold text-leaf" : ""}`}><dt>{feeLabel(f)}</dt><dd className="tabular-nums">{signed(f)}</dd></div>)}
         <div className="flex items-baseline justify-between font-display text-3xl font-extrabold"><dt>Total</dt><dd className="tabular-nums">{rupees(bill.total)}</dd></div>
       </dl>
-      {!claimed && !payer && bill.fees.some((f) => f.optional) && (
+      {!claimed && !payer && bill.fees.some((f) => f.optional && f.type === "fee") && (
         <section className="mt-4 rounded-3xl bg-ground px-4 py-2" aria-label="Optional extras">
-          {bill.fees.filter((f) => f.optional).map((f) => (
+          {bill.fees.filter((f) => f.optional && f.type === "fee").map((f) => (
             <div key={f.id} className="flex items-center justify-between gap-3 py-1"><div><p className="font-semibold leading-tight">{feeLabel(f)}, {rupees(f.amount)}</p><p className="text-sm text-soft">Optional. It&apos;s up to you.</p></div>
               <Toggle on={f.on} showLabel={false} label={`Add ${f.name}`} onChange={(on) => act(async () => { try { await rpc("guest_fee", { p_token: token, p_fee: f.id, p_on: on }); } finally { await refresh(); } })} /></div>
           ))}
@@ -81,7 +81,7 @@ export function BillView({ state, token, refresh, onMenu }: { state: TableState;
       {state.guests.length > 1 && (
         <section className="mt-6 rounded-3xl bg-ground p-4">
           <h3 className="text-lg font-bold">Who had what</h3>
-          <p className="text-soft">Fees included, for settling up between friends.</p>
+          <p className="text-soft">Fees and discounts included, for settling up between friends.</p>
           <ul className="mt-2 space-y-1.5">
             {state.guests.map((g) => {
               const own = lines.filter((l) => l.guest === g.id).reduce((n, l) => n + l.price * l.qty, 0);

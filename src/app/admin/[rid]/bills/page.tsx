@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLive } from "@/components/admin/live";
 import { useAction } from "@/components/providers";
 import { Avatars, Button, Empty, Loading, Sheet, StatusChip } from "@/components/ui";
-import { feeLabel, isBilled, plural, rupees } from "@/lib/format";
+import { feeLabel, isBilled, plural, rupees, signed } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { rpc, run, supabase } from "@/lib/supabase";
 import type { Bill, Guest, OrderItem } from "@/lib/types";
@@ -158,7 +158,7 @@ function BillDetail({ row: r, now }: { row: Row; now: number }) {
       })}
       <div className="border-t-2 border-dashed border-line pt-3">
         <div className="flex justify-between"><span>Food</span><span className="tabular-nums">{rupees(r.bill.subtotal)}</span></div>
-        {r.bill.fees.filter((f) => f.on).map((f) => <div key={f.id} className="flex justify-between"><span>{feeLabel(f)}</span><span className="tabular-nums">{rupees(f.amount)}</span></div>)}
+        {r.bill.fees.filter((f) => f.on).map((f) => <div key={f.id} className={`flex justify-between ${f.type === "discount" ? "font-semibold text-leaf" : ""}`}><span>{feeLabel(f)}</span><span className="tabular-nums">{signed(f)}</span></div>)}
         <div className="flex items-baseline justify-between font-display text-2xl font-extrabold"><span>Total</span><span className="tabular-nums">{rupees(r.bill.total)}</span></div>
       </div>
     </div>

@@ -17,7 +17,7 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <h1 className="text-3xl font-extrabold">Settings</h1>
-      {isOwner ? <><Details /><Fees /><Staff /></> : <p className="text-soft">Only the owner can change the restaurant&apos;s settings.</p>}
+      {isOwner ? <><Details /><Fees type="fee" /><Fees type="discount" /><Staff /></> : <p className="text-soft">Only the owner can change the restaurant&apos;s settings.</p>}
       <Button tone="plain" onClick={() => supabase.auth.signOut()}>Sign out</Button>
     </main>
   );
