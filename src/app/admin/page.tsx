@@ -50,12 +50,14 @@ function SignIn() {
     const id = pendingInvite();
     if (!id) { setInvite(null); return; }
     rpc<InviteInfo | null>("invite_info", { p_invite: id }).then((v) => {
-      if (!v) { store.remove(INVITE); setProblem("This invite was cancelled. Ask for a new link."); }
-      setInvite(v);
+      // a finished invite must not follow this phone around
+      if (!v || v.used) store.remove(INVITE);
+      if (!v) setProblem("This invite was cancelled. Ask for a new link.");
+      setInvite(v?.used ? null : v);
     }, (e) => { setProblem((e as Error).message); setInvite(null); });
   }, []);
   if (invite === undefined) return <Loading />;
-  return <SignInForm invite={invite} problem={problem} />;
+  return <SignInForm key={invite ? "invited" : "plain"} invite={invite} problem={problem} onDismiss={() => { store.remove(INVITE); setInvite(null); }} />;
 }
 
 function InviteCard({ invite }: { invite: InviteInfo }) {
@@ -67,9 +69,9 @@ function InviteCard({ invite }: { invite: InviteInfo }) {
   );
 }
 
-function SignInForm({ invite, problem }: { invite: InviteInfo | null; problem: string }) {
+function SignInForm({ invite, problem, onDismiss }: { invite: InviteInfo | null; problem: string; onDismiss: () => void }) {
   const invited = Boolean(invite);
-  const [mode, setMode] = useState<"in" | "up" | "forgot">(invite && !invite.used ? "up" : "in");
+  const [mode, setMode] = useState<"in" | "up" | "forgot">(invite ? "up" : "in");
   const [email, setEmail] = useState(invite?.email ?? "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(problem);
@@ -106,6 +108,7 @@ function SignInForm({ invite, problem }: { invite: InviteInfo | null; problem: s
         <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => { setMode(mode === "in" ? "up" : "in"); setError(""); }}>{mode === "in" ? "Create an account" : "I have an account"}</button>
         {mode === "in" && <button type="button" className="min-h-11 text-soft underline underline-offset-4" onClick={() => { setMode("forgot"); setError(""); }}>Forgot password</button>}
       </div>
+      {invited && <button type="button" className="mt-1 min-h-11 font-semibold text-soft underline underline-offset-4" onClick={onDismiss}>Not joining? Use another account</button>}
     </Card>
   );
 }
