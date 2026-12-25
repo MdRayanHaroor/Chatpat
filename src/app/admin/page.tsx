@@ -141,6 +141,8 @@ function Restaurants({ email }: { email: string }) {
       const [mine, config] = await Promise.all([rpc<Restaurant[]>("my_restaurants"), rpc<{ is_super: boolean }>("app_config")]);
       setIsSuper(config.is_super);
       if (!mine.length && config.is_super) { router.replace("/super"); return; } // runs the platform, not a restaurant
+      // opened from the installed app: skip the list when there is only one place to go
+      if (mine.length === 1 && !config.is_super && new URLSearchParams(window.location.search).has("app")) { router.replace(`/admin/${mine[0].id}`); return; }
       setList(mine);
     } catch (e) { setError((e as Error).message); }
   }, [router, toast, email]);

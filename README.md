@@ -44,6 +44,10 @@ Vercel's free Hobby plan is for non-commercial use. Paying clients need Pro.
 
 A sticker contains `YOUR-ADDRESS/q/CODE`. The address is set by the platform owner at `/super`. The code never changes, and what it points to is edited in the admin. The domain is the one part that cannot be changed after printing, so choose it first.
 
+## Install as an app
+
+The admin side installs from the browser (**Install app** in the menu). There is no service worker and nothing is cached for offline use, so every launch loads the latest deployment. Screens left open show an update notice within about 5 minutes.
+
 ## UPI
 
 The bill opens the guest's UPI app with the amount filled in, paid straight to the restaurant's UPI ID. There is no payment gateway, so the app cannot see whether money arrived: staff check and confirm. Automatic confirmation would need a gateway such as Razorpay or Cashfree.

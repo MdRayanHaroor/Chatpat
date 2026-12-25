@@ -3,6 +3,7 @@ import { ChefHat, LayoutGrid, MoreHorizontal, QrCode, ReceiptText, Settings, Ute
 import Link, { useLinkStatus } from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { InstallButton } from "@/components/admin/app-install";
 import { allItems, LiveProvider, useLive } from "@/components/admin/live";
 import { Button, Empty, Loading, Mark, Sheet } from "@/components/ui";
 import { useTheme } from "@/lib/theme";
@@ -62,7 +63,8 @@ function Shell({ children }: { children: React.ReactNode }) {
               <n.icon className="size-5" />{n.label}<Pending /><span className="ml-auto">{badge(n.badge)}</span></Link>
           ))}
         </nav>
-        <div className="mt-auto space-y-3">
+        <div className="mt-auto space-y-1">
+          <InstallButton className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 font-semibold hover:bg-white/10" />
           <button type="button" onClick={() => setMuted(!muted)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 font-semibold hover:bg-white/10">{muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}{muted ? "Sound is off" : "Sound is on"}</button>
         </div>
       </aside>}
@@ -81,6 +83,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <Sheet open={more} onClose={() => setMore(false)} title={restaurant.name}>
         {nav.slice(3).map((n) => <Link key={n.href} href={n.href} prefetch onClick={() => setMore(false)} className="flex min-h-14 items-center gap-4 border-t border-line text-lg font-semibold"><n.icon className="size-6" />{n.label}</Link>)}
         <button type="button" onClick={() => setMuted(!muted)} className="flex min-h-14 w-full items-center gap-4 border-t border-line text-lg font-semibold">{muted ? <VolumeX /> : <Volume2 />}{muted ? "Sound is off" : "Sound is on"}</button>
+        <InstallButton className="flex min-h-14 w-full items-center gap-4 border-t border-line text-lg font-semibold" />
       </Sheet>
     </div>
   );

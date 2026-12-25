@@ -16,6 +16,8 @@ QR table ordering for many restaurants. Read README.md first, and AGENTS.md for 
 
 ## Conventions
 
+- The installed app has no service worker on purpose: a stale kitchen screen is worse than an offline one. `UpdateNotice` compares `/version` with the build it was made from.
+
 - Phone first, then desktop. Tap targets 44px or more. Check at 390px and 1440px.
 - The floor always fits the width, except on phones, where it scrolls sideways.
 - `brand` colours are the restaurant's theme and change at runtime (`src/lib/theme.ts`). Status colours (chilli, marigold, ember, leaf) are fixed meanings: don't theme them.
