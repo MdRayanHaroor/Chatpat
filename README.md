@@ -6,6 +6,8 @@ Next.js, Supabase (database, sign-in, realtime, photo storage), Vercel.
 
 ## Run it
 
+On Windows, double-click `start.bat`. Or, in a terminal:
+
 ```
 npm install
 npm run dev
