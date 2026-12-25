@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Re-render on a timer so "4 min" labels keep moving. */
 export function useNow(every = 20000) {
@@ -54,6 +54,33 @@ export function useFresh<T>(load: () => Promise<T>, subscribe: (ping: () => void
   }, [refresh, subscribe, enabled]);
 
   return { data, error, refresh };
+}
+
+const onFullscreen = (cb: () => void) => { document.addEventListener("fullscreenchange", cb); return () => document.removeEventListener("fullscreenchange", cb); };
+/** Browsers only allow this from a tap. iPhones don't allow it at all, so `possible` is false there. */
+export function useFullscreen() {
+  const on = useSyncExternalStore(onFullscreen, () => Boolean(document.fullscreenElement), () => false);
+  const possible = useSyncExternalStore(onFullscreen, () => Boolean(document.fullscreenEnabled), () => false);
+  return {
+    on, possible,
+    enter: () => { if (document.fullscreenEnabled) document.documentElement.requestFullscreen().catch(() => {}); },
+    leave: () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
+  };
+}
+
+/** Keeps the screen from dimming while cooks have their hands full. */
+export function useStayAwake(active: boolean) {
+  useEffect(() => {
+    if (!active || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null, stopped = false;
+    const hold = () => {
+      if (document.hidden) return;
+      navigator.wakeLock.request("screen").then((l) => { if (stopped) void l.release(); else lock = l; }, () => { /* low battery */ });
+    };
+    hold();
+    document.addEventListener("visibilitychange", hold); // the lock is lost whenever the tab is hidden
+    return () => { stopped = true; document.removeEventListener("visibilitychange", hold); void lock?.release(); };
+  }, [active]);
 }
 
 export const store = {

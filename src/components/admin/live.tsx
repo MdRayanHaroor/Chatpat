@@ -13,6 +13,8 @@ type Ctx = {
   setStatus: (ids: string[], status: Status) => Promise<boolean>;
   finishRequest: (id: string) => Promise<boolean>;
   muted: boolean; setMuted: (m: boolean) => void;
+  /** Kitchen screen with no menus around it. Remembered on this device. */
+  kitchenMode: boolean; setKitchenMode: (on: boolean) => void;
 };
 const LiveContext = createContext<Ctx | null>(null);
 export const useLive = () => useContext(LiveContext)!;
@@ -47,6 +49,9 @@ export function LiveProvider({ restaurant, reloadRestaurant, children }: { resta
   const rid = restaurant.id;
   const [muted, setMutedState] = useState(() => store.get("chatpat:muted") === "1");
   const setMuted = (m: boolean) => { setMutedState(m); store.set("chatpat:muted", m ? "1" : "0"); if (!m) { unlockSound(); chime.order(); } };
+
+  const [kitchenMode, setKitchenState] = useState(() => store.get("chatpat:kitchen") === "1");
+  const setKitchenMode = (on: boolean) => { setKitchenState(on); store.set("chatpat:kitchen", on ? "1" : "0"); };
 
   const load = useCallback(() => rpc<Live>("staff_live", { p_restaurant: rid }), [rid]);
   const subscribe = useCallback((ping: () => void, up: (ok: boolean) => void) => {
@@ -91,5 +96,5 @@ export function LiveProvider({ restaurant, reloadRestaurant, children }: { resta
   const setStatus = useCallback((ids: string[], status: Status) => act(async () => { await rpc("set_item_status", { p_items: ids, p_status: status }); await refresh(); }), [act, refresh]);
   const finishRequest = useCallback((id: string) => act(async () => { await rpc("finish_request", { p_request: id }); await refresh(); }), [act, refresh]);
 
-  return <LiveContext value={{ restaurant, reloadRestaurant, isOwner: restaurant.role === "owner", live, error, refresh, setStatus, finishRequest, muted, setMuted }}>{children}</LiveContext>;
+  return <LiveContext value={{ restaurant, reloadRestaurant, isOwner: restaurant.role === "owner", live, error, refresh, setStatus, finishRequest, muted, setMuted, kitchenMode, setKitchenMode }}>{children}</LiveContext>;
 }

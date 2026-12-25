@@ -1,10 +1,11 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
+import { Maximize, X } from "lucide-react";
 import { useState } from "react";
 import { useLive } from "@/components/admin/live";
 import { Button, DietMark, Loading } from "@/components/ui";
 import { minutesSince, NEXT, STATUS } from "@/lib/format";
-import { useNow } from "@/lib/hooks";
+import { useFullscreen, useNow, useStayAwake } from "@/lib/hooks";
 import type { Order, Status } from "@/lib/types";
 
 const COLUMNS = [
@@ -15,7 +16,9 @@ const COLUMNS = [
 ] satisfies { status: Status; title: string; empty: string }[];
 
 export default function KitchenPage() {
-  const { live, setStatus } = useLive();
+  const { live, setStatus, kitchenMode, setKitchenMode } = useLive();
+  const full = useFullscreen();
+  useStayAwake(kitchenMode);
   const now = useNow(10000);
   const [picked, setTab] = useState<Status | null>(null);
   if (!live) return <Loading label="Heating the tandoor" />;
@@ -26,7 +29,12 @@ export default function KitchenPage() {
 
   return (
     <main className="p-4 sm:p-6 lg:flex lg:h-dvh lg:flex-col">
-      <h1 className="text-3xl font-extrabold">Kitchen</h1>
+      <div className="flex min-h-11 items-center gap-2">
+        <h1 className="mr-auto text-3xl font-extrabold">Kitchen</h1>
+        {!kitchenMode && <Button small tone="plain" onClick={() => { full.enter(); setKitchenMode(true); }}><Maximize className="size-4" />Kitchen mode</Button>}
+        {kitchenMode && full.possible && !full.on && <Button small tone="plain" onClick={full.enter}><Maximize className="size-4" />Full screen</Button>}
+        {kitchenMode && <Button small tone="ink" onClick={() => { full.leave(); setKitchenMode(false); }}><X className="size-4" />Exit</Button>}
+      </div>
       <div className="mt-4 grid grid-cols-4 gap-1.5 md:hidden" role="group" aria-label="Stage">
         {COLUMNS.map((c) => <button key={c.status} type="button" aria-pressed={tab === c.status} onClick={() => setTab(c.status)} className={`min-h-14 rounded-2xl text-sm font-semibold ${tab === c.status ? "bg-ink text-white" : "bg-white"}`}><b className="block font-display text-xl leading-none">{tickets(c.status).length}</b>{c.title}</button>)}
       </div>

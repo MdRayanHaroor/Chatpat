@@ -34,11 +34,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { restaurant, live, isOwner, muted, setMuted, error } = useLive();
+  const { restaurant, live, isOwner, muted, setMuted, error, kitchenMode } = useLive();
   useTheme(restaurant.theme_color);
   const path = usePathname();
   const [more, setMore] = useState(false);
   const base = `/admin/${restaurant.id}`;
+  const bare = kitchenMode && path === `${base}/kitchen`;
   const items = live?.sessions.flatMap(allItems) ?? [];
   const toCook = items.filter((i) => i.status === "placed" || i.status === "accepted" || i.status === "cooking").length;
   const urgent = live?.sessions.filter((s) => s.requests.length || s.payment?.status === "claimed" || allItems(s).some((i) => i.status === "placed" || i.status === "ready")).length ?? 0;
@@ -53,7 +54,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const badge = (n: number) => n > 0 && <span className="min-w-5 rounded-full bg-chilli px-1.5 text-center text-xs font-bold leading-5 text-white">{n}</span>;
   return (
     <div className="app-shell min-h-dvh lg:flex">
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col bg-ink p-4 text-white lg:flex">
+      {!bare && <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col bg-ink p-4 text-white lg:flex">
         <Link href="/admin" className="flex items-center gap-3 rounded-2xl p-1"><Mark logo={restaurant.logo_url} emoji={restaurant.emoji} className="size-11 text-2xl" /><span className="font-display text-lg font-bold leading-tight [overflow-wrap:anywhere]">{restaurant.name}</span></Link>
         <nav aria-label="Main" className="mt-6 space-y-1">
           {nav.map((n) => (
@@ -64,19 +65,19 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mt-auto space-y-3">
           <button type="button" onClick={() => setMuted(!muted)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 font-semibold hover:bg-white/10">{muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}{muted ? "Sound is off" : "Sound is on"}</button>
         </div>
-      </aside>
-      <div className="min-w-0 flex-1 pb-20 lg:pb-0">
+      </aside>}
+      <div className={`min-w-0 flex-1 ${bare ? "" : "pb-20 lg:pb-0"}`}>
         {error && <p role="alert" className="bg-chilli px-4 py-2 text-center font-semibold text-white">Not live right now. Reconnecting…</p>}
         {!restaurant.accepting_orders && <p className="bg-ink px-4 py-2 text-center font-semibold text-white">Ordering is switched off. Guests can only browse the menu.</p>}
         {children}
       </div>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
+      {!bare && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         {nav.slice(0, 3).map((n) => (
           <Link key={n.href} href={n.href} prefetch aria-current={path === n.href ? "page" : undefined} className={`relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold ${path === n.href ? "text-ink" : "text-soft"}`}>
             {path === n.href && <span className="absolute top-0 h-1 w-12 rounded-b-full bg-brand" />}<n.icon className="size-6" />{n.label}<Pending /><span className="absolute left-1/2 top-1.5 ml-2">{badge(n.badge)}</span></Link>
         ))}
         <button type="button" onClick={() => setMore(true)} className={`flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold ${nav.slice(3).some((n) => n.href === path) ? "text-ink" : "text-soft"}`}><MoreHorizontal className="size-6" />More</button>
-      </nav>
+      </nav>}
       <Sheet open={more} onClose={() => setMore(false)} title={restaurant.name}>
         {nav.slice(3).map((n) => <Link key={n.href} href={n.href} prefetch onClick={() => setMore(false)} className="flex min-h-14 items-center gap-4 border-t border-line text-lg font-semibold"><n.icon className="size-6" />{n.label}</Link>)}
         <button type="button" onClick={() => setMuted(!muted)} className="flex min-h-14 w-full items-center gap-4 border-t border-line text-lg font-semibold">{muted ? <VolumeX /> : <Volume2 />}{muted ? "Sound is off" : "Sound is on"}</button>
