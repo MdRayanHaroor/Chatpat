@@ -20,12 +20,13 @@ export default function SuperPage() {
   const [error, setError] = useState("");
   const [url, setUrl] = useState("");
   const [sure, setSure] = useState(false);
+  const [ownsAny, setOwnsAny] = useState(false);
 
   const load = useCallback(async () => {
     setError("");
     const { data: auth } = await supabase.auth.getSession();
     if (!auth.session) { router.replace("/admin"); return; }
-    try { const d = await rpc<Overview>("platform_overview"); setData(d); setUrl(d.site_url); } catch (e) { setError((e as Error).message); }
+    try { const [d, mine] = await Promise.all([rpc<Overview>("platform_overview"), rpc<unknown[]>("my_restaurants")]); setOwnsAny(mine.length > 0); setData(d); setUrl(d.site_url); } catch (e) { setError((e as Error).message); }
   }, [router]);
   useEffect(() => { void load(); }, [load]);
 
@@ -42,10 +43,11 @@ export default function SuperPage() {
 
   return (
     <main className="mx-auto max-w-4xl space-y-5 p-4 sm:p-8">
-      <div><Link href="/admin" className="inline-flex min-h-11 items-center font-semibold text-soft underline underline-offset-4">Your restaurants</Link><h1 className="text-3xl font-extrabold">Platform settings</h1></div>
+      <div className="flex flex-wrap items-center gap-x-5"><h1 className="mr-auto text-3xl font-extrabold">Platform settings</h1>{ownsAny && <Link href="/admin" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Your restaurants</Link>}<button type="button" className="min-h-11 font-semibold text-soft underline underline-offset-4" onClick={() => supabase.auth.signOut().then(() => router.replace("/admin"))}>Sign out</button></div>
       <form className="space-y-4 rounded-3xl bg-white p-5" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <h2 className="text-2xl font-bold">Address inside every QR code</h2>
         <Field label="Your website address" hint="Used by every restaurant's stickers. Set it once, before anyone prints."><input className="field" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://chatpat.in" value={url} onChange={(e) => { setUrl(e.target.value); setSure(false); }} /></Field>
+        {!clean && <Button small tone="plain" onClick={() => setUrl(window.location.origin)}>Use this site&apos;s address</Button>}
         {clean && isTemporaryAddress(clean) && <p className="rounded-2xl bg-marigold/30 p-4">This looks like a test address. That&apos;s fine for trying things out, but don&apos;t print with it.</p>}
         {risky && (
           <label className="flex gap-3 rounded-2xl bg-chilli/10 p-4"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-ink" checked={sure} onChange={(e) => setSure(e.target.checked)} />
@@ -55,6 +57,7 @@ export default function SuperPage() {
       </form>
       <section className="rounded-3xl bg-white p-5">
         <h2 className="text-2xl font-bold">{plural(data.restaurants.length, "restaurant")}</h2>
+        {!data.restaurants.length && <p className="mt-2 text-soft">None yet. Owners create their own at {data.site_url || window.location.origin}/admin.</p>}
         <ul className="mt-2 divide-y divide-line">
           {data.restaurants.map((r) => (
             <li key={r.id} className="flex items-center gap-4 py-3">

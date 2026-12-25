@@ -21,6 +21,7 @@ insert into v select 't2', id from dining_tables where label='2';
 insert into v select 'naan', id from menu_items where name='Butter Naan';
 insert into v select 'dal', id from menu_items where name='Dal Makhani';
 insert into invites(restaurant_id,email) values (pg_temp.g('rid')::uuid,'staff@test.in');
+insert into v select 'inv', id from invites;
 select pg_temp.fails($q$update qr_codes set code='AAAA'$q$,'permission denied');
 
 -- guest
@@ -50,7 +51,13 @@ select pg_temp.fails(format('insert into menu_categories(restaurant_id,name) val
 
 -- staff by invite
 set local request.uid = '00000000-0000-0000-0000-000000000003';
-select pg_temp.ok(my_restaurants()#>>'{0,role}'='staff','invite claimed');
+select pg_temp.ok(jsonb_array_length(my_restaurants())=0,'a matching email alone gives nothing');
+select pg_temp.fails('select accept_invite(gen_random_uuid())','cancelled');
+set local request.uid = '00000000-0000-0000-0000-000000000002';
+select pg_temp.fails(format('select accept_invite(%L)',pg_temp.g('inv')),'another email');
+set local request.uid = '00000000-0000-0000-0000-000000000003';
+select pg_temp.ok(accept_invite(pg_temp.g('inv')::uuid)::text=pg_temp.g('rid'),'invite link works');
+select pg_temp.ok(my_restaurants()#>>'{0,role}'='staff','joined as staff');
 select pg_temp.ok(jsonb_array_length(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,requests}')=1,'one water request');
 insert into v select 'sid', staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,id}';
 select set_item_status(array(select id from order_items),'accepted');

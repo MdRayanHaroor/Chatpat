@@ -1,5 +1,5 @@
 "use client";
-import { ImagePlus } from "lucide-react";
+import { Copy, ImagePlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useLive } from "@/components/admin/live";
 import { useAction } from "@/components/providers";
@@ -85,20 +85,21 @@ function Staff() {
   const load = useCallback(async () => {
     const [m, i] = await Promise.all([
       run(supabase.from("members").select("*").eq("restaurant_id", restaurant.id).order("created_at")),
-      run(supabase.from("invites").select("*").eq("restaurant_id", restaurant.id).order("created_at")),
+      run(supabase.from("invites").select("*").eq("restaurant_id", restaurant.id).is("used_at", null).order("created_at")),
     ]);
     setMembers(m as Member[]); setInvites(i as Invite[]);
   }, [restaurant.id]);
   useEffect(() => { void act(load); }, [act, load]);
+  const copy = (i: Invite) => act(async () => { await navigator.clipboard.writeText(`${window.location.origin}/admin?invite=${i.id}`).catch(() => { throw new Error("Could not copy the link"); }); }, "Link copied. Send it to them on WhatsApp");
   return (
     <section className="rounded-3xl bg-white p-5">
       <h2 className="text-2xl font-bold">Staff</h2>
       <p className="mt-1 text-soft">Staff can run the floor, the kitchen and sold-out switches. They can&apos;t change prices, QR codes or settings.</p>
       <ul className="mt-3 divide-y divide-line">
-        {members.map((m) => <li key={m.user_id} className="flex min-h-14 items-center gap-3 py-2"><span className="min-w-0 flex-1 truncate">{m.email}</span>{m.role === "owner" ? <span className="text-soft">Owner</span> : <ConfirmButton small confirm="Remove?" onConfirm={() => act(async () => { await run(supabase.from("members").delete().eq("restaurant_id", restaurant.id).eq("user_id", m.user_id)); await load(); }, "Removed")}>Remove</ConfirmButton>}</li>)}
-        {invites.map((i) => <li key={i.id} className="flex min-h-14 items-center gap-3 py-2"><span className="min-w-0 flex-1 truncate">{i.email} <span className="text-soft">(not signed up yet)</span></span><Button small tone="plain" onClick={() => act(async () => { await run(supabase.from("invites").delete().eq("id", i.id)); await load(); }, "Invite cancelled")}>Cancel</Button></li>)}
+        {members.map((m) => <li key={m.user_id} className="flex min-h-14 items-center gap-3 py-2"><span className="min-w-0 flex-1 truncate">{m.email}</span>{m.role === "owner" ? <span className="text-soft">Owner</span> : <ConfirmButton small confirm="Remove?" onConfirm={() => act(async () => { await run(supabase.from("members").delete().eq("restaurant_id", restaurant.id).eq("user_id", m.user_id)); await run(supabase.from("invites").delete().eq("restaurant_id", restaurant.id).eq("email", m.email)); await load(); }, "Removed")}>Remove</ConfirmButton>}</li>)}
+        {invites.map((i) => <li key={i.id} className="flex min-h-14 items-center gap-3 py-2"><span className="min-w-0 flex-1 truncate">{i.email} <span className="text-soft">(not joined yet)</span></span><Button small onClick={() => copy(i)}><Copy className="size-4" />Copy link</Button><Button small tone="plain" onClick={() => act(async () => { await run(supabase.from("invites").delete().eq("id", i.id)); await load(); }, "Invite cancelled")}>Cancel</Button></li>)}
       </ul>
-      <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await run(supabase.from("invites").insert({ restaurant_id: restaurant.id, email: email.trim().toLowerCase() })); setEmail(""); await load(); }, "Added. Ask them to sign up with this email"); }}>
+      <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(async () => { await run(supabase.from("invites").insert({ restaurant_id: restaurant.id, email: email.trim().toLowerCase() })); setEmail(""); await load(); }, "Added. Copy their link and send it to them"); }}>
         <input className="field" type="email" required aria-label="Staff email" placeholder="Their email" value={email} onChange={(e) => setEmail(e.target.value)} /><Button type="submit">Add</Button></form>
     </section>
   );

@@ -21,7 +21,7 @@ Open http://localhost:3000. `.env.local` holds the Supabase address and public k
 
 Run the files in `supabase/migrations` in order, in the Supabase SQL editor.
 
-In Supabase, under Authentication > URL Configuration, set the Site URL to your domain and add `https://YOUR-DOMAIN/**` and `http://localhost:3000/**` as redirect URLs. Sign-up and password emails depend on this. Supabase's built-in email sender only allows a few messages an hour, so add your own SMTP before real restaurants sign up.
+In Supabase, under Authentication > URL Configuration, set the Site URL to your domain and add `https://YOUR-DOMAIN/**` and `http://localhost:3000/**` as redirect URLs. Password reset emails depend on this. Email confirmation is off (Authentication > Sign In / Providers > Email), so new owners get in straight away. Supabase's built-in email sender only allows a few messages an hour, so add your own SMTP before real restaurants sign up.
 
 ## Super admin
 
