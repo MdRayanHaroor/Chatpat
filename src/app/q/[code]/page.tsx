@@ -10,6 +10,14 @@ import { useTheme } from "@/lib/theme";
 import { rpc } from "@/lib/supabase";
 import type { QrResult, TableState } from "@/lib/types";
 
+/** One phone counts once per sticker every 3 hours, however often the page reloads. Staff previews never count. */
+function countScan(code: string) {
+  const key = `chatpat:scan:${code}`;
+  if (new URLSearchParams(window.location.search).has("preview") || Date.now() - Number(store.get(key) ?? 0) < 3 * 3600000) return;
+  store.set(key, String(Date.now())); // before the call, so two loads at once count once
+  rpc("count_scan", { p_code: code }).catch(() => store.remove(key));
+}
+
 export default function ScanPage() {
   const code = String(useParams<{ code: string }>().code).toUpperCase();
   const [qr, setQr] = useState<QrResult | null>(null);
@@ -30,6 +38,7 @@ export default function ScanPage() {
       if (saved && visit?.status === "open") setToken(saved);
       else { store.remove(key); setToken(null); }
       setQr(result);
+      if (result.state !== "unknown") countScan(code);
     } catch (e) { setError((e as Error).message); }
   }, [code, key]);
   useEffect(() => { void load(); }, [load]);

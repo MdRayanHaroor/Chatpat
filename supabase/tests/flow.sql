@@ -36,6 +36,7 @@ select pg_temp.fails('select * from guest_tokens','permission denied');
 select pg_temp.fails('select private.bill(gen_random_uuid())','permission denied');
 select pg_temp.ok(open_qr('nope')->>'state'='unknown','unknown qr');
 select pg_temp.ok(open_qr(lower(pg_temp.g('qr')))->>'table'='1','qr opens table 1');
+select count_scan(lower(pg_temp.g('qr')));
 insert into v select 'tok', join_table(pg_temp.g('qr'),'Asha','🦊')->>'token';
 insert into v select 'tok2', join_table(pg_temp.g('qr'),'Ravi','🐼')->>'token';
 insert into v values ('key', gen_random_uuid());
@@ -109,6 +110,7 @@ select pg_temp.fails(format('select place_order(%L,gen_random_uuid(),%L)',pg_tem
 
 -- QR lifecycle: scanned codes survive deletion, pause and re-point work
 set local role authenticated; set local request.uid = '00000000-0000-0000-0000-000000000001';
+select pg_temp.ok((select scan_count from qr_codes where code=pg_temp.g('qr'))=1,'opening the page is not a scan');
 delete from qr_codes where code=pg_temp.g('qr');
 select pg_temp.ok((select count(*) from qr_codes)=6,'scanned qr cannot be deleted');
 update qr_codes set table_id=pg_temp.g('t2')::uuid where code=pg_temp.g('qr');
