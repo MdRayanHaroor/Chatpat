@@ -11,6 +11,9 @@ import { run, supabase } from "@/lib/supabase";
 import type { DiningTable, Shape } from "@/lib/types";
 
 const W = 1000, H = 640, PAD = 34;
+/** Phones show the same floor turned a quarter clockwise, so it fits the width without scrolling. */
+const toView = (p: { x: number; y: number }, turned: boolean) => (turned ? { x: H - p.y, y: p.x } : { x: p.x, y: p.y });
+const toFloor = (p: { x: number; y: number }, turned: boolean) => (turned ? { x: p.y, y: H - p.x } : { x: p.x, y: p.y });
 const clamp = (n: number, a: number, b: number) => Math.min(Math.max(n, a), b);
 
 export default function FloorPage() {
@@ -24,14 +27,17 @@ export default function FloorPage() {
   const grab = useRef<{ dx: number; dy: number; moved: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
+  const [turned, setTurned] = useState(false);
   const [wide, setWide] = useState(true);
   const ready = Boolean(live);
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    // fill the space, but never shrink tables below a comfortable tap size
-    const fit = () => { setScale(clamp(el.clientWidth / W, 0.62, 1.35)); setWide(window.innerWidth >= 1280); };
+    const fit = () => {
+      const upright = el.clientWidth < 620;
+      setTurned(upright); setScale(Math.min(el.clientWidth / (upright ? H : W), 1.35)); setWide(window.innerWidth >= 1280);
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -62,6 +68,7 @@ export default function FloorPage() {
   }, "Table added, with its own QR code");
 
   const at = (e: React.PointerEvent) => { const r = box.current!.firstElementChild!.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
+  const vw = turned ? H : W, vh = turned ? W : H;
   const panel = table && (editing
     ? <TableEditor key={table.id} table={table} zones={zones} busy={sessions.has(table.id)} save={(c) => save(table.id, c)} onRemoved={() => setPicked(null)} />
     : <TablePanel table={table} session={sessions.get(table.id)} now={now} />);
@@ -76,7 +83,7 @@ export default function FloorPage() {
         </div>
 
         {!editing && urgent.length > 0 && (
-          <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Tables that need you">
+          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Tables that need you">
             {urgent.map(({ t, mood }) => <button key={t.id} type="button" onClick={() => { setZone(t.zone); setPicked(t.id); }} className="min-h-11 shrink-0 rounded-full px-4 font-semibold" style={{ background: MOODS[mood].color, color: MOODS[mood].text }}><b className="font-display text-lg">{t.label}</b> {MOODS[mood].label}</button>)}
           </div>
         )}
@@ -85,37 +92,40 @@ export default function FloorPage() {
             {([["round", "Round"], ["square", "Square"], ["long", "Long"]] as const).map(([s, l]) => <Button key={s} small onClick={() => add(s)}><Plus className="size-4" />{l}</Button>)}</div>
         )}
         {zones.length > 1 && (
-          <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto" role="group" aria-label="Areas">
+          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Areas">
             {zones.map((z) => <button key={z} type="button" aria-pressed={z === current} onClick={() => { setZone(z); setPicked(null); }} className={`min-h-11 shrink-0 rounded-full px-4 font-semibold ${z === current ? "bg-ink text-white" : "bg-white"}`}>{z}</button>)}
           </div>
         )}
 
         {!live.tables.length && !editing ? <Empty emoji="🪑" title="No tables yet"><p>{isOwner ? "Choose Arrange tables to add your first one." : "The owner has not added tables yet."}</p></Empty> : (
-          <div ref={box} className="mt-4 overflow-x-auto overscroll-x-contain rounded-[28px]">
-            <div className={`floor relative overflow-hidden rounded-[28px] ${editing ? "outline-dashed outline-4 -outline-offset-8 outline-ink/30" : ""}`} style={{ width: W * scale, height: H * scale, visibility: scale ? "visible" : "hidden" }}>
-              <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})`, width: W, height: H }}>
+          <div ref={box} className="mt-4 overflow-hidden rounded-[28px]">
+            <div className={`floor relative overflow-hidden rounded-[28px] ${editing ? "outline-dashed outline-4 -outline-offset-8 outline-ink/30" : ""}`} style={{ width: vw * scale, height: vh * scale, visibility: scale ? "visible" : "hidden" }}>
+              <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})`, width: vw, height: vh }}>
                 {tables.map((t) => {
-                  const pos = drag?.id === t.id ? drag : t, size = sizeOf(t), mood = moodOf(sessions.get(t.id));
+                  const flat = sizeOf(t), size = turned ? { w: flat.h, h: flat.w } : flat, mood = moodOf(sessions.get(t.id));
+                  const inside = (p: { x: number; y: number }) => ({ x: clamp(p.x, size.w / 2 + PAD, vw - size.w / 2 - PAD), y: clamp(p.y, size.h / 2 + PAD, vh - size.h / 2 - PAD) });
+                  const home = toView(t, turned), pos = inside(drag?.id === t.id ? drag : home);
                   return (
                     <button key={t.id} type="button" aria-label={`Table ${t.label}, ${MOODS[mood].label}`} aria-pressed={picked === t.id}
                       className={`absolute rounded-3xl ${editing ? "cursor-grab active:cursor-grabbing" : "transition-transform hover:scale-105"} ${drag?.id === t.id ? "z-10" : ""}`}
-                      style={{ left: clamp(pos.x, size.w / 2 + PAD, W - size.w / 2 - PAD) - size.w / 2, top: clamp(pos.y, size.h / 2 + PAD, H - size.h / 2 - PAD) - size.h / 2, touchAction: editing ? "none" : undefined }}
+                      style={{ left: pos.x - size.w / 2, top: pos.y - size.h / 2, touchAction: editing ? "none" : undefined }}
                       onClick={() => { if (!grab.current?.moved) setPicked(t.id); grab.current = null; }}
-                      onPointerDown={(e) => { if (!editing) return; e.currentTarget.setPointerCapture(e.pointerId); const p = at(e); grab.current = { dx: t.x - p.x, dy: t.y - p.y, moved: false }; }}
+                      onPointerDown={(e) => { if (!editing) return; e.currentTarget.setPointerCapture(e.pointerId); const p = at(e); grab.current = { dx: home.x - p.x, dy: home.y - p.y, moved: false }; }}
                       onPointerMove={(e) => {
                         if (!editing || !grab.current || !e.buttons) return;
                         const p = at(e), x = p.x + grab.current.dx, y = p.y + grab.current.dy;
-                        if (!grab.current.moved && Math.hypot(x - t.x, y - t.y) < 6) return;
+                        if (!grab.current.moved && Math.hypot(x - home.x, y - home.y) < 6) return;
                         grab.current.moved = true;
-                        setDrag({ id: t.id, x: Math.round(clamp(x, size.w / 2 + PAD, W - size.w / 2 - PAD) / 10) * 10, y: Math.round(clamp(y, size.h / 2 + PAD, H - size.h / 2 - PAD) / 10) * 10 });
+                        const to = inside({ x, y });
+                        setDrag({ id: t.id, x: Math.round(to.x / 10) * 10, y: Math.round(to.y / 10) * 10 });
                       }}
                       onPointerCancel={() => { setDrag(null); grab.current = null; }}
-                      onPointerUp={async () => { if (drag?.id !== t.id) return; await save(t.id, { x: drag.x, y: drag.y }); setDrag(null); }}
+                      onPointerUp={async () => { if (drag?.id !== t.id) return; await save(t.id, toFloor(drag, turned)); setDrag(null); }}
                       onKeyDown={(e) => {
                         const d = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key];
-                        if (editing && d) { e.preventDefault(); void save(t.id, { x: clamp(t.x + d[0], 0, W), y: clamp(t.y + d[1], 0, H) }); }
+                        if (editing && d) { e.preventDefault(); void save(t.id, toFloor(inside({ x: home.x + d[0], y: home.y + d[1] }), turned)); }
                       }}>
-                      <FloorTable table={t} session={sessions.get(t.id)} now={now} selected={picked === t.id} />
+                      <FloorTable table={t} session={sessions.get(t.id)} now={now} selected={picked === t.id} turned={turned} />
                     </button>
                   );
                 })}

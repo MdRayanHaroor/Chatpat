@@ -36,7 +36,7 @@ export const MOODS: Record<Mood, { label: string; color: string; text: string }>
   new: { label: "New order", color: "#d7263d", text: "#ffffff" },
   call: { label: "Needs you", color: "#ffb200", text: "#2a1533" },
   pay: { label: "Paying", color: "#2a1533", text: "#ffffff" },
-  ready: { label: "Food ready", color: "#0f7b55", text: "#ffffff" },
+  ready: { label: "Ready", color: "#0f7b55", text: "#ffffff" },
   cooking: { label: "Cooking", color: "#f7a072", text: "#2a1533" },
   eating: { label: "Eating", color: "#f3e3b8", text: "#2a1533" },
 };

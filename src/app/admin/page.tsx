@@ -69,14 +69,17 @@ function SignIn() {
   );
 }
 
+/** A stand-in until the owner uploads a logo. */
+const FACES = ["🍛", "🍕", "🍔", "🍜", "☕", "🥘", "🌮", "🍰", "🫖", "🥗"];
+
 function Restaurants({ email }: { email: string }) {
   const router = useRouter();
   const act = useAction();
   const [list, setList] = useState<Restaurant[] | null>(null);
   const [error, setError] = useState("");
+  const [isSuper, setIsSuper] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState("🍛");
   const [tables, setTables] = useState(9);
   const [sample, setSample] = useState(true);
 
@@ -84,7 +87,7 @@ function Restaurants({ email }: { email: string }) {
     setError("");
     try { setList(await rpc<Restaurant[]>("my_restaurants")); } catch (e) { setError((e as Error).message); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); rpc<{ is_super: boolean }>("app_config").then((c) => setIsSuper(c.is_super), () => {}); }, [load]);
 
   if (error) return <Empty emoji="📡" title="Could not load your restaurants"><p>{error}</p><Button className="mt-5" onClick={load}>Try again</Button></Empty>;
   if (!list) return <Loading />;
@@ -98,11 +101,12 @@ function Restaurants({ email }: { email: string }) {
         ))}
       </ul>
       <Button tone="plain" className="mt-5 w-full" onClick={() => setCreating(true)}>Add a restaurant</Button>
+      {isSuper && <Link href="/super" className="mt-3 flex min-h-11 items-center justify-center font-semibold underline underline-offset-4">Platform settings</Link>}
       <button type="button" className="mt-3 min-h-11 w-full font-semibold text-soft underline underline-offset-4" onClick={() => supabase.auth.signOut()}>Sign out {email}</button>
     </Card>
   );
   const create = () => act(async () => {
-    const id = await rpc<string>("create_restaurant", { p_name: name, p_emoji: emoji, p_tables: tables, p_sample_menu: sample });
+    const id = await rpc<string>("create_restaurant", { p_name: name, p_emoji: FACES[Math.floor(Math.random() * FACES.length)], p_tables: tables, p_sample_menu: sample });
     router.push(`/admin/${id}`);
   });
   return (
@@ -110,8 +114,6 @@ function Restaurants({ email }: { email: string }) {
       <h1 className="mt-6 text-3xl font-bold">Set up your restaurant</h1>
       <form className="mt-5 space-y-5" onSubmit={(e) => { e.preventDefault(); void create(); }}>
         <Field label="Restaurant name"><input className="field" required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <div><p className="mb-1 font-semibold">Pick a face for it</p>
-          <div className="flex flex-wrap gap-2">{["🍛", "🍕", "🍔", "🍜", "☕", "🍣", "🥘", "🌮", "🍰", "🫖"].map((e) => <button key={e} type="button" aria-label={`Use ${e}`} aria-pressed={emoji === e} onClick={() => setEmoji(e)} className={`grid size-12 place-items-center rounded-full text-2xl ${emoji === e ? "bg-marigold" : "bg-ground"}`}>{e}</button>)}</div></div>
         <div className="flex items-center justify-between"><span className="font-semibold">How many tables?</span><Stepper label="tables" min={1} max={24} value={tables} onChange={setTables} /></div>
         <Toggle on={sample} onChange={setSample} label="Start with a sample menu I can edit" />
         <Button type="submit" tone="chilli" className="w-full">Open the doors</Button>

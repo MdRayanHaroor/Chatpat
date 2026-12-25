@@ -1,11 +1,10 @@
 "use client";
 import { ChefHat, LayoutGrid, MoreHorizontal, QrCode, ReceiptText, Settings, UtensilsCrossed, Volume2, VolumeX } from "lucide-react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { allItems, LiveProvider, useLive } from "@/components/admin/live";
 import { Button, Empty, Loading, Mark, Sheet } from "@/components/ui";
-import { rupees } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import { rpc, supabase } from "@/lib/supabase";
 import type { Restaurant } from "@/lib/types";
@@ -58,12 +57,11 @@ function Shell({ children }: { children: React.ReactNode }) {
         <Link href="/admin" className="flex items-center gap-3 rounded-2xl p-1"><Mark logo={restaurant.logo_url} emoji={restaurant.emoji} className="size-11 text-2xl" /><span className="font-display text-lg font-bold leading-tight [overflow-wrap:anywhere]">{restaurant.name}</span></Link>
         <nav aria-label="Main" className="mt-6 space-y-1">
           {nav.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined} className={`flex min-h-12 items-center gap-3 rounded-2xl px-4 font-semibold ${path === n.href ? "bg-brand text-on-brand" : "hover:bg-white/10"}`}>
-              <n.icon className="size-5" />{n.label}<span className="ml-auto">{badge(n.badge)}</span></Link>
+            <Link key={n.href} href={n.href} prefetch aria-current={path === n.href ? "page" : undefined} className={`relative flex min-h-12 items-center gap-3 rounded-2xl px-4 font-semibold ${path === n.href ? "bg-brand text-on-brand" : "hover:bg-white/10"}`}>
+              <n.icon className="size-5" />{n.label}<Pending /><span className="ml-auto">{badge(n.badge)}</span></Link>
           ))}
         </nav>
         <div className="mt-auto space-y-3">
-          <div className="rounded-2xl bg-white/10 p-4"><p className="text-sm">Taken today</p><p className="font-display text-2xl font-bold tabular-nums">{rupees(live?.today.total ?? 0)}</p></div>
           <button type="button" onClick={() => setMuted(!muted)} className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 font-semibold hover:bg-white/10">{muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}{muted ? "Sound is off" : "Sound is on"}</button>
         </div>
       </aside>
@@ -74,16 +72,21 @@ function Shell({ children }: { children: React.ReactNode }) {
       </div>
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
         {nav.slice(0, 3).map((n) => (
-          <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined} className={`relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold ${path === n.href ? "text-ink" : "text-soft"}`}>
-            {path === n.href && <span className="absolute top-0 h-1 w-12 rounded-b-full bg-brand" />}<n.icon className="size-6" />{n.label}<span className="absolute left-1/2 top-1.5 ml-2">{badge(n.badge)}</span></Link>
+          <Link key={n.href} href={n.href} prefetch aria-current={path === n.href ? "page" : undefined} className={`relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold ${path === n.href ? "text-ink" : "text-soft"}`}>
+            {path === n.href && <span className="absolute top-0 h-1 w-12 rounded-b-full bg-brand" />}<n.icon className="size-6" />{n.label}<Pending /><span className="absolute left-1/2 top-1.5 ml-2">{badge(n.badge)}</span></Link>
         ))}
         <button type="button" onClick={() => setMore(true)} className={`flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-semibold ${nav.slice(3).some((n) => n.href === path) ? "text-ink" : "text-soft"}`}><MoreHorizontal className="size-6" />More</button>
       </nav>
       <Sheet open={more} onClose={() => setMore(false)} title={restaurant.name}>
-        <p className="mb-3 text-soft">Taken today: <b className="tabular-nums text-ink">{rupees(live?.today.total ?? 0)}</b></p>
-        {nav.slice(3).map((n) => <Link key={n.href} href={n.href} onClick={() => setMore(false)} className="flex min-h-14 items-center gap-4 border-t border-line text-lg font-semibold"><n.icon className="size-6" />{n.label}</Link>)}
+        {nav.slice(3).map((n) => <Link key={n.href} href={n.href} prefetch onClick={() => setMore(false)} className="flex min-h-14 items-center gap-4 border-t border-line text-lg font-semibold"><n.icon className="size-6" />{n.label}</Link>)}
         <button type="button" onClick={() => setMuted(!muted)} className="flex min-h-14 w-full items-center gap-4 border-t border-line text-lg font-semibold">{muted ? <VolumeX /> : <Volume2 />}{muted ? "Sound is off" : "Sound is on"}</button>
       </Sheet>
     </div>
   );
+}
+
+/** Lights up the tapped link straight away, before the page itself arrives. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return <span aria-hidden className={`pointer-events-none absolute inset-0 rounded-2xl bg-current transition-opacity ${pending ? "animate-pulse opacity-15" : "opacity-0"}`} />;
 }

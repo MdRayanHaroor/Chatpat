@@ -2,11 +2,11 @@
 import QRCode from "qrcode";
 import { textOn } from "./theme";
 
-const site = (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
-export const siteUrl = () => site || (typeof window === "undefined" ? "" : window.location.origin);
-export const qrUrl = (code: string) => `${siteUrl()}/q/${code}`;
+/** `site` is the address the platform owner saved. Until then, use wherever the app is running. */
+export const baseUrl = (site: string) => site || window.location.origin;
+export const qrUrl = (site: string, code: string) => `${baseUrl(site)}/q/${code}`;
 /** An address that will not survive on a printed sticker. */
-export const isTemporaryAddress = () => !/^https:\/\//.test(siteUrl()) || /localhost|127\.0\.0\.1|-git-|-[a-z0-9]{9}-/.test(siteUrl());
+export const isTemporaryAddress = (url: string) => !/^https:\/\//.test(url) || /localhost|127\.0\.0\.1|-git-|-[a-z0-9]{9}-/.test(url);
 
 type Look = { name: string; emoji: string; logo_url: string; theme_color: string };
 
@@ -20,7 +20,7 @@ const loadLogo = (url: string) => new Promise<HTMLImageElement | null>((done) =>
 });
 
 /** Draws a print-ready 900 x 1200 sticker. The QR itself is always dark on white so any phone reads it. */
-export async function drawSticker(code: string, look: Look, tableLabel?: string) {
+export async function drawSticker(url: string, code: string, look: Look, tableLabel?: string) {
   const [logo] = await Promise.all([loadLogo(look.logo_url), document.fonts.load('800 80px "Baloo 2 Variable"'), document.fonts.load('600 34px "Hind"')]);
   const canvas = document.createElement("canvas");
   canvas.width = 900; canvas.height = 1200;
@@ -40,7 +40,7 @@ export async function drawSticker(code: string, look: Look, tableLabel?: string)
   c.fillText(look.name, 450, 258);
 
   c.fillStyle = "#fff"; c.beginPath(); c.roundRect(130, 320, 640, 640, 56); c.fill();
-  const qr = QRCode.create(qrUrl(code), { errorCorrectionLevel: "Q" });
+  const qr = QRCode.create(url, { errorCorrectionLevel: "Q" });
   const n = qr.modules.size, cell = Math.floor(540 / n), start = 450 - (cell * n) / 2, top = 640 - (cell * n) / 2;
   c.fillStyle = "#1c0d23";
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.modules.get(y, x)) c.fillRect(start + x * cell, top + y * cell, cell, cell);

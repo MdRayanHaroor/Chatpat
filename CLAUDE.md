@@ -9,11 +9,13 @@ QR table ordering for many restaurants. Read README.md first, and AGENTS.md for 
 - **Prices come from the database**, copied onto the order. Never trust an amount from the phone. Money is integer paise.
 - **Orders wait for staff to accept.** This is the protection against someone ordering from home with an old link.
 - **"I've paid" is only a claim.** Staff confirm it in `close_session`.
+- The address inside QR codes lives in `platform.site_url`, edited at `/super`. Super admins are only ever added by SQL.
 - Every table has row level security by `restaurant_id`. Owners set up, staff operate.
 
 ## Conventions
 
 - Phone first, then desktop. Tap targets 44px or more. Check at 390px and 1440px.
+- The floor never scrolls sideways. Phones show it turned a quarter clockwise (`toView` / `toFloor`), positions are stored unturned.
 - `brand` colours are the restaurant's theme and change at runtime (`src/lib/theme.ts`). Status colours (chilli, marigold, ember, leaf) are fixed meanings: don't theme them.
 - Fonts: Baloo 2 for headings, Hind for text.
 - Schema changes go in a new file in `supabase/migrations`. Add a case to `supabase/tests/flow.sql`.

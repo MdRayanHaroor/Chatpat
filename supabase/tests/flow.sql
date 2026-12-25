@@ -80,5 +80,17 @@ update dining_tables set archived=true where id=pg_temp.g('t2')::uuid;
 select pg_temp.ok(open_qr(pg_temp.g('qr'))->>'state'='unassigned','archived table frees sticker');
 update qr_codes set active=false where code=pg_temp.g('qr');
 select pg_temp.ok(open_qr(pg_temp.g('qr'))->>'state'='paused','paused');
+
+-- platform settings
+select pg_temp.ok((app_config()->>'is_super')='false','owner is not super');
+select pg_temp.fails('select platform_overview()','platform owner');
+select pg_temp.fails($q$select set_site_url('https://evil.in')$q$,'platform owner');
+select pg_temp.fails('insert into super_admins values (auth.uid())','permission denied');
+reset role; insert into super_admins values ('00000000-0000-0000-0000-000000000001'); set local role authenticated;
+select set_site_url(' https://Chatpat.in/ ');
+select pg_temp.ok(app_config()->>'site_url'='https://chatpat.in','site url is tidied');
+select pg_temp.fails($q$select set_site_url('javascript:alert(1)')$q$,'check');
+select pg_temp.ok(jsonb_array_length(platform_overview()->'restaurants')=1,'overview lists restaurants');
+set local role anon; select pg_temp.fails('select app_config()','permission denied');
 rollback;
 \echo ALL PASSED
