@@ -69,7 +69,18 @@ select move_session(pg_temp.g('sid')::uuid,pg_temp.g('t2')::uuid);
 
 set local role anon;
 select pg_temp.ok(table_state(pg_temp.g('tok')::uuid)->>'table'='2','guest follows the move');
+select start_payment(pg_temp.g('tok')::uuid);
+select pg_temp.ok(table_state(pg_temp.g('tok2')::uuid)#>>'{bill,paying}' = table_state(pg_temp.g('tok')::uuid)->>'me','friend sees who is paying');
+select pg_temp.fails(format('select start_payment(%L)',pg_temp.g('tok2')),'Asha is paying');
+select pg_temp.fails(format('select claim_payment(%L,%L)',pg_temp.g('tok2'),'upi'),'Asha is paying');
+select stop_payment(pg_temp.g('tok2')::uuid);
+select pg_temp.fails(format('select start_payment(%L)',pg_temp.g('tok2')),'Asha is paying');
+select stop_payment(pg_temp.g('tok')::uuid);
+select start_payment(pg_temp.g('tok2')::uuid);
+reset role; update sessions set paying_until = now() - interval '1 second' where status='open'; set local role anon;
+select start_payment(pg_temp.g('tok')::uuid);
 select claim_payment(pg_temp.g('tok')::uuid,'upi');
+select pg_temp.fails(format('select start_payment(%L)',pg_temp.g('tok2')),'already paid');
 set local role authenticated;
 select close_session(pg_temp.g('sid')::uuid,'upi',44100);
 select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{today,total}')::int=44100,'today total');

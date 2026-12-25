@@ -5,7 +5,7 @@ export type RequestKind = "waiter" | "water" | "cutlery" | "bill";
 export type PayMethod = "upi" | "cash" | "card";
 
 export type Guest = { id: string; name: string; avatar: string };
-export type Bill = { subtotal: number; tax_percent: number; tax: number; total: number; waiting: number };
+export type Bill = { subtotal: number; tax_percent: number; tax: number; total: number; waiting: number; paying: string | null };
 export type OrderItem = { id: string; name: string; emoji: string; diet: Diet; price: number; qty: number; status: Status; updated_at?: string };
 export type Order = { id: string; guest_id: string; note: string; created_at: string; items: OrderItem[] };
 export type Payment = { status: "claimed" | "confirmed"; method: PayMethod; amount: number; guest_id: string | null };
