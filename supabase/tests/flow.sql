@@ -1,0 +1,84 @@
+-- Run against a scratch database only. Everything rolls back.
+begin;
+insert into auth.users (id, email, email_confirmed_at) values
+ ('00000000-0000-0000-0000-000000000001','owner@test.in',now()),('00000000-0000-0000-0000-000000000002','rival@test.in',now()),
+ ('00000000-0000-0000-0000-000000000003','staff@test.in',now());
+create temp table v(k text primary key, val text); grant all on v to anon, authenticated;
+create function pg_temp.fails(q text, want text) returns void language plpgsql as $$
+begin
+  begin execute q; exception when others then
+    if sqlerrm not ilike '%'||want||'%' then raise exception 'wrong error for %: %', q, sqlerrm; end if; return; end;
+  raise exception 'should have failed: %', q;
+end $$;
+create function pg_temp.ok(c boolean, m text) returns void language plpgsql as $$ begin if c is not true then raise exception 'FAILED: %', m; end if; end $$;
+create function pg_temp.g(x text) returns text language sql as $$ select val from v where k = x $$;
+
+set local role authenticated; set local request.uid = '00000000-0000-0000-0000-000000000001';
+insert into v values ('rid', create_restaurant('Test Dhaba','🍛',6,true));
+insert into v select 'qr', code from qr_codes q join dining_tables t on t.id=q.table_id where t.label='1';
+insert into v select 'spare', id from qr_codes q order by created_at, id desc limit 1;
+insert into v select 't2', id from dining_tables where label='2';
+insert into v select 'naan', id from menu_items where name='Butter Naan';
+insert into v select 'dal', id from menu_items where name='Dal Makhani';
+insert into invites(restaurant_id,email) values (pg_temp.g('rid')::uuid,'staff@test.in');
+select pg_temp.fails($q$update qr_codes set code='AAAA'$q$,'permission denied');
+
+-- guest
+set local role anon; set local request.uid = '';
+select pg_temp.fails('select * from orders','permission denied');
+select pg_temp.fails('select * from guest_tokens','permission denied');
+select pg_temp.fails('select private.bill(gen_random_uuid())','permission denied');
+select pg_temp.ok(open_qr('nope')->>'state'='unknown','unknown qr');
+select pg_temp.ok(open_qr(lower(pg_temp.g('qr')))->>'table'='1','qr opens table 1');
+insert into v select 'tok', join_table(pg_temp.g('qr'),'Asha','🦊')->>'token';
+insert into v select 'tok2', join_table(pg_temp.g('qr'),'Ravi','🐼')->>'token';
+insert into v values ('key', gen_random_uuid());
+insert into v select 'o1', place_order(pg_temp.g('tok')::uuid, pg_temp.g('key')::uuid, jsonb_build_array(jsonb_build_object('id',pg_temp.g('naan'),'qty',3,'price',1),jsonb_build_object('id',pg_temp.g('dal'),'qty',1)),'less oil');
+select pg_temp.ok(place_order(pg_temp.g('tok')::uuid, pg_temp.g('key')::uuid, '[]','')::text=pg_temp.g('o1'),'retry is idempotent');
+select pg_temp.ok(jsonb_array_length(table_state(pg_temp.g('tok2')::uuid)->'orders')=1,'friend sees order');
+select pg_temp.fails(format('select place_order(%L,gen_random_uuid(),%L)',pg_temp.g('tok'),jsonb_build_array(jsonb_build_object('id',pg_temp.g('naan'),'qty',-1))),'check');
+select pg_temp.fails(format('select cancel_item(%L,%L)',pg_temp.g('tok2'),table_state(pg_temp.g('tok')::uuid)#>>'{orders,0,items,0,id}'),'Too late');
+select pg_temp.fails(format('select claim_payment(%L,%L)',pg_temp.g('tok'),'upi'),'waiting');
+select call_staff(pg_temp.g('tok')::uuid,'water'); select call_staff(pg_temp.g('tok2')::uuid,'water');
+select pg_temp.fails(format('select staff_live(%L)',pg_temp.g('rid')),'permission denied');
+
+-- rival owner sees and touches nothing
+set local role authenticated; set local request.uid = '00000000-0000-0000-0000-000000000002';
+select pg_temp.ok((select count(*) from order_items)=0 and (select count(*) from restaurants)=0,'rival sees nothing');
+select pg_temp.fails(format('select staff_live(%L)',pg_temp.g('rid')),'access');
+select pg_temp.fails(format('insert into menu_categories(restaurant_id,name) values(%L,%L)',pg_temp.g('rid'),'x'),'row-level');
+
+-- staff by invite
+set local request.uid = '00000000-0000-0000-0000-000000000003';
+select pg_temp.ok(my_restaurants()#>>'{0,role}'='staff','invite claimed');
+select pg_temp.ok(jsonb_array_length(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,requests}')=1,'one water request');
+insert into v select 'sid', staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,id}';
+select set_item_status(array(select id from order_items),'accepted');
+select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,bill,total}')::int=44100,'(3x60+240)*1.05 = 441');
+update menu_items set price=1; -- silently filtered: staff are not owners
+select pg_temp.ok((select max(price) from menu_items)>1,'staff cannot edit prices');
+select pg_temp.fails(format('update dining_tables set archived=true; select close_session(%L,%L,1)',pg_temp.g('sid'),'cash'),'changed');
+select move_session(pg_temp.g('sid')::uuid,pg_temp.g('t2')::uuid);
+
+set local role anon;
+select pg_temp.ok(table_state(pg_temp.g('tok')::uuid)->>'table'='2','guest follows the move');
+select claim_payment(pg_temp.g('tok')::uuid,'upi');
+set local role authenticated;
+select close_session(pg_temp.g('sid')::uuid,'upi',44100);
+select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{today,total}')::int=44100,'today total');
+set local role anon;
+select pg_temp.ok(table_state(pg_temp.g('tok')::uuid)->>'status'='closed','guest sees closed');
+select pg_temp.fails(format('select place_order(%L,gen_random_uuid(),%L)',pg_temp.g('tok'),'[]'),'closed');
+
+-- QR lifecycle: scanned codes survive deletion, pause and re-point work
+set local role authenticated; set local request.uid = '00000000-0000-0000-0000-000000000001';
+delete from qr_codes where code=pg_temp.g('qr');
+select pg_temp.ok((select count(*) from qr_codes)=6,'scanned qr cannot be deleted');
+update qr_codes set table_id=pg_temp.g('t2')::uuid where code=pg_temp.g('qr');
+select pg_temp.ok(open_qr(pg_temp.g('qr'))->>'table'='2','same sticker, new table');
+update dining_tables set archived=true where id=pg_temp.g('t2')::uuid;
+select pg_temp.ok(open_qr(pg_temp.g('qr'))->>'state'='unassigned','archived table frees sticker');
+update qr_codes set active=false where code=pg_temp.g('qr');
+select pg_temp.ok(open_qr(pg_temp.g('qr'))->>'state'='paused','paused');
+rollback;
+\echo ALL PASSED

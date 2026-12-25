@@ -1,0 +1,47 @@
+# Chatpat
+
+Table ordering for restaurants. Guests scan the sticker on their table, order from their phone, watch each dish move from sent to served, and one person pays by UPI. Staff run everything from a live floor plan.
+
+Next.js, Supabase (database, sign-in, realtime, photo storage), Vercel.
+
+## Run it
+
+```
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. `.env.local` holds the Supabase address and public key; `.env.example` shows the format.
+
+## Set up the database
+
+Run the files in `supabase/migrations` in order, in the Supabase SQL editor.
+
+In Supabase, under Authentication > URL Configuration, set the Site URL to your domain and add `https://YOUR-DOMAIN/**` and `http://localhost:3000/**` as redirect URLs. Sign-up and password emails depend on this. Supabase's built-in email sender only allows a few messages an hour, so add your own SMTP before real restaurants sign up.
+
+## Put it online
+
+1. Push this folder to a GitHub repository.
+2. In Vercel, import the repository.
+3. Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_SITE_URL`.
+
+Vercel's free Hobby plan is for non-commercial use. Paying clients need Pro.
+
+## Before you print any QR code
+
+A sticker contains `NEXT_PUBLIC_SITE_URL/q/CODE`. The code never changes, and what it points to is edited in the admin. The domain is the one part that cannot be changed after printing, so choose it first.
+
+## UPI
+
+The bill opens the guest's UPI app with the amount filled in, paid straight to the restaurant's UPI ID. There is no payment gateway, so the app cannot see whether money arrived: staff check and confirm. Automatic confirmation would need a gateway such as Razorpay or Cashfree.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `src/app/q/[code]` | What a scan opens |
+| `src/components/guest` | Menu, order tracking, bill |
+| `src/app/admin/[rid]` | Floor, kitchen, menu, QR codes, bills, settings |
+| `src/lib/menu-excel.ts` | Excel template and import rules |
+| `supabase/migrations` | Tables, access rules, functions |
+| `supabase/tests/flow.sql` | Database test, for a scratch database only |
