@@ -24,8 +24,12 @@ insert into invites(restaurant_id,email) values (pg_temp.g('rid')::uuid,'staff@t
 insert into v select 'inv', id from invites;
 select pg_temp.fails($q$update qr_codes set code='AAAA'$q$,'permission denied');
 
+insert into fees(restaurant_id,name,kind,value) values (pg_temp.g('rid')::uuid,'Packing','flat',2000),(pg_temp.g('rid')::uuid,'Zero','flat',0);
+insert into fees(restaurant_id,name,kind,value,optional) values (pg_temp.g('rid')::uuid,'Service charge','percent',10,true);
+select pg_temp.fails($q$update fees set value=101 where kind='percent'$q$,'check');
 -- guest
-set local role anon; set local request.uid = '';
+set local role anon; select pg_temp.ok(invite_info(pg_temp.g('inv')::uuid)->>'restaurant'='Test Dhaba' and invite_info(pg_temp.g('inv')::uuid)->>'invited_by'='owner@test.in','invite says who and where');
+select pg_temp.fails('select * from fees','permission denied'); set local request.uid = '';
 select pg_temp.fails('select * from orders','permission denied');
 select pg_temp.fails('select * from guest_tokens','permission denied');
 select pg_temp.fails('select private.bill(gen_random_uuid())','permission denied');
@@ -61,7 +65,15 @@ select pg_temp.ok(my_restaurants()#>>'{0,role}'='staff','joined as staff');
 select pg_temp.ok(jsonb_array_length(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,requests}')=1,'one water request');
 insert into v select 'sid', staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,id}';
 select set_item_status(array(select id from order_items),'accepted');
-select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,bill,total}')::int=44100,'(3x60+240)*1.05 = 441');
+select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{sessions,0,bill,total}')::int=46100,'(3x60+240)*1.05 + 20 packing, optional off');
+select pg_temp.ok(jsonb_array_length(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,bill,fees}')=3,'zero fee hidden');
+insert into v select e->>'name', e->>'id' from jsonb_array_elements(staff_live(pg_temp.g('rid')::uuid)#>'{sessions,0,bill,fees}') e;
+select pg_temp.fails(format('select staff_fee(%L,%L,false)',pg_temp.g('sid'),pg_temp.g('GST')),'not optional');
+set local role anon; select guest_fee(pg_temp.g('tok')::uuid,pg_temp.g('Service charge')::uuid,true);
+select pg_temp.ok((table_state(pg_temp.g('tok')::uuid)#>>'{bill,total}')::int=50300,'guest adds 42 service, not taxed');
+set local role authenticated; select staff_fee(pg_temp.g('sid')::uuid,pg_temp.g('Service charge')::uuid,false);
+select pg_temp.ok(jsonb_array_length(staff_bills(pg_temp.g('rid')::uuid,now()-interval '1 day',now()+interval '1 day'))=1,'open bill listed');
+update fees set value=50;
 update menu_items set price=1; -- silently filtered: staff are not owners
 select pg_temp.ok((select max(price) from menu_items)>1,'staff cannot edit prices');
 select pg_temp.fails(format('update dining_tables set archived=true; select close_session(%L,%L,1)',pg_temp.g('sid'),'cash'),'changed');
@@ -81,9 +93,10 @@ reset role; update sessions set paying_until = now() - interval '1 second' where
 select start_payment(pg_temp.g('tok')::uuid);
 select claim_payment(pg_temp.g('tok')::uuid,'upi');
 select pg_temp.fails(format('select start_payment(%L)',pg_temp.g('tok2')),'already paid');
+select pg_temp.fails(format('select guest_fee(%L,%L,true)',pg_temp.g('tok'),pg_temp.g('Service charge')),'already being paid');
 set local role authenticated;
-select close_session(pg_temp.g('sid')::uuid,'upi',44100);
-select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{today,total}')::int=44100,'today total');
+select close_session(pg_temp.g('sid')::uuid,'upi',46100);
+select pg_temp.ok((staff_live(pg_temp.g('rid')::uuid)#>>'{today,total}')::int=46100,'today total');
 set local role anon;
 select pg_temp.ok(table_state(pg_temp.g('tok')::uuid)->>'status'='closed','guest sees closed');
 select pg_temp.fails(format('select place_order(%L,gen_random_uuid(),%L)',pg_temp.g('tok'),'[]'),'closed');
@@ -99,6 +112,8 @@ select pg_temp.ok(open_qr(pg_temp.g('qr'))->>'state'='unassigned','archived tabl
 update qr_codes set active=false where code=pg_temp.g('qr');
 select pg_temp.ok(open_qr(pg_temp.g('qr'))->>'state'='paused','paused');
 
+select pg_temp.ok((select (b->>'closed_by')='staff@test.in' and (b#>>'{bill,total}')::int=46100 and b->>'payer'='Asha' from jsonb_array_elements(staff_bills(pg_temp.g('rid')::uuid,now()-interval '1 day',now()+interval '1 day')) b),'closed bill keeps details');
+set local request.uid = '00000000-0000-0000-0000-000000000002'; select pg_temp.fails(format('select staff_bills(%L,now(),now())',pg_temp.g('rid')),'access'); set local request.uid = '00000000-0000-0000-0000-000000000001';
 -- platform settings
 select pg_temp.ok((app_config()->>'is_super')='false','owner is not super');
 select pg_temp.fails('select platform_overview()','platform owner');

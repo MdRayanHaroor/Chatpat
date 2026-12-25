@@ -1,6 +1,7 @@
 "use client";
 import { Copy, ImagePlus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Fees } from "@/components/admin/fees";
 import { useLive } from "@/components/admin/live";
 import { useAction } from "@/components/providers";
 import { Button, ConfirmButton, Field, Mark, Toggle } from "@/components/ui";
@@ -16,7 +17,7 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <h1 className="text-3xl font-extrabold">Settings</h1>
-      {isOwner ? <><Details /><Staff /></> : <p className="text-soft">Only the owner can change the restaurant&apos;s settings.</p>}
+      {isOwner ? <><Details /><Fees /><Staff /></> : <p className="text-soft">Only the owner can change the restaurant&apos;s settings.</p>}
       <Button tone="plain" onClick={() => supabase.auth.signOut()}>Sign out</Button>
     </main>
   );
@@ -25,17 +26,15 @@ export default function SettingsPage() {
 function Details() {
   const { restaurant: r, reloadRestaurant } = useLive();
   const act = useAction();
-  const [f, setF] = useState({ name: r.name, tagline: r.tagline, emoji: r.emoji, theme_color: r.theme_color, logo_url: r.logo_url, tax_percent: String(r.tax_percent), upi_id: r.upi_id, upi_name: r.upi_name });
+  const [f, setF] = useState({ name: r.name, tagline: r.tagline, emoji: r.emoji, theme_color: r.theme_color, logo_url: r.logo_url, upi_id: r.upi_id, upi_name: r.upi_name });
   const [uploading, setUploading] = useState(false);
   const patch = (p: Partial<typeof f>) => setF((now) => ({ ...now, ...p }));
   useTheme(f.theme_color); // preview before saving
   const save = (change: Record<string, unknown>, done: string) => act(async () => { await run(supabase.from("restaurants").update(change).eq("id", r.id)); await reloadRestaurant(); }, done);
   const saveAll = () => {
-    const tax = Number(f.tax_percent);
     return act(async () => {
       if (!f.name.trim()) throw new Error("Your restaurant needs a name");
-      if (!f.tax_percent.trim() || !(tax >= 0 && tax <= 40)) throw new Error("Tax should be between 0 and 40");
-      await run(supabase.from("restaurants").update({ ...f, name: f.name.trim(), tagline: f.tagline.trim(), upi_id: f.upi_id.trim(), upi_name: f.upi_name.trim(), tax_percent: tax }).eq("id", r.id));
+      await run(supabase.from("restaurants").update({ ...f, name: f.name.trim(), tagline: f.tagline.trim(), upi_id: f.upi_id.trim(), upi_name: f.upi_name.trim() }).eq("id", r.id));
       await reloadRestaurant();
     }, "Settings saved");
   };
@@ -65,10 +64,9 @@ function Details() {
           <Field label="Tagline"><input className="field" maxLength={90} placeholder="Home-style food since 1998" value={f.tagline} onChange={(e) => patch({ tagline: e.target.value })} /></Field>
         </section>
         <section className="space-y-5 rounded-3xl bg-white p-5">
-          <h2 className="text-2xl font-bold">Bill and payment</h2>
+          <h2 className="text-2xl font-bold">Payment</h2>
           <Field label="UPI ID" hint="Money goes straight to this account. Use your merchant UPI ID if you have one, because some apps block payment links to personal IDs."><input className="field" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="yourshop@okaxis" value={f.upi_id} onChange={(e) => patch({ upi_id: e.target.value })} /></Field>
           <Field label="Name on the UPI account"><input className="field" maxLength={60} value={f.upi_name} onChange={(e) => patch({ upi_name: e.target.value })} /></Field>
-          <Field label="Tax added to the bill (%)" hint="Applies to tables that sit down after you save"><input className="field" inputMode="decimal" value={f.tax_percent} onChange={(e) => patch({ tax_percent: e.target.value })} /></Field>
         </section>
         <Button type="submit" tone="leaf" className="w-full" disabled={uploading}>Save settings</Button>
       </form>

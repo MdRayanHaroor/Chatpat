@@ -3,6 +3,8 @@ import type { RequestKind, Status } from "./types";
 export const rupees = (paise: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(paise / 100);
 
+export const feeLabel = (f: { name: string; kind: "percent" | "flat"; value: number }) => (f.kind === "percent" ? `${f.name} (${Number(f.value)}%)` : f.name);
+
 export const minutesSince = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
 export const ago = (iso: string, now = Date.now()) => {
   const m = minutesSince(iso, now);

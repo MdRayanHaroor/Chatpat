@@ -7,6 +7,7 @@ import { useAction, useToast } from "@/components/providers";
 import { Button, Empty, Field, Loading, Mark, Stepper, Toggle } from "@/components/ui";
 import { store } from "@/lib/hooks";
 import { rpc, supabase } from "@/lib/supabase";
+import { textOn } from "@/lib/theme";
 import type { Restaurant } from "@/lib/types";
 
 const INVITE = "chatpat:invite";
@@ -39,12 +40,39 @@ function Card({ children }: { children: React.ReactNode }) {
   );
 }
 
+type InviteInfo = { email: string; used: boolean; restaurant: string; emoji: string; logo_url: string; theme_color: string; invited_by: string | null };
+
+/** Looks the invite up first, so people see who it is from before they type anything. */
 function SignIn() {
-  const [invited] = useState(() => Boolean(pendingInvite()));
-  const [mode, setMode] = useState<"in" | "up" | "forgot">(invited ? "up" : "in");
-  const [email, setEmail] = useState("");
+  const [invite, setInvite] = useState<InviteInfo | null | undefined>(undefined);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    const id = pendingInvite();
+    if (!id) { setInvite(null); return; }
+    rpc<InviteInfo | null>("invite_info", { p_invite: id }).then((v) => {
+      if (!v) { store.remove(INVITE); setProblem("This invite was cancelled. Ask for a new link."); }
+      setInvite(v);
+    }, (e) => { setProblem((e as Error).message); setInvite(null); });
+  }, []);
+  if (invite === undefined) return <Loading />;
+  return <SignInForm invite={invite} problem={problem} />;
+}
+
+function InviteCard({ invite }: { invite: InviteInfo }) {
+  return (
+    <div className="mt-6 flex items-center gap-4 rounded-3xl p-4" style={{ background: invite.theme_color, color: textOn(invite.theme_color) }}>
+      <Mark logo={invite.logo_url} emoji={invite.emoji} className="size-14 text-3xl" />
+      <div className="min-w-0"><p className="font-display text-xl font-bold leading-tight [overflow-wrap:anywhere]">{invite.restaurant}</p>{invite.invited_by && <p className="[overflow-wrap:anywhere]">Invited by {invite.invited_by}</p>}</div>
+    </div>
+  );
+}
+
+function SignInForm({ invite, problem }: { invite: InviteInfo | null; problem: string }) {
+  const invited = Boolean(invite);
+  const [mode, setMode] = useState<"in" | "up" | "forgot">(invite && !invite.used ? "up" : "in");
+  const [email, setEmail] = useState(invite?.email ?? "");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(problem);
   const [sent, setSent] = useState("");
   const go = async () => {
     setError("");
@@ -58,19 +86,21 @@ function SignIn() {
       return;
     }
     const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${location.origin}/admin` } });
-    if (error) setError(error.message);
+    if (error && /already registered/i.test(error.message)) { setMode("in"); setError("You already have an account. Sign in with your password"); }
+    else if (error) setError(error.message);
     else if (!data.session) setSent("Check your email and tap the link to finish signing up.");
   };
   if (sent) return <Card><h1 className="mt-6 text-3xl font-bold">Check your inbox</h1><p className="mt-2">{sent}</p><Button className="mt-6" tone="plain" onClick={() => { setSent(""); setMode("in"); }}>Back to sign in</Button></Card>;
   return (
     <Card>
+      {invite && <InviteCard invite={invite} />}
       <h1 className="mt-6 text-3xl font-bold">{{ in: "Welcome back", up: invited ? "Join the team" : "Open your restaurant", forgot: "Reset your password" }[mode]}</h1>
-      {invited && <p className="mt-2 text-soft">You&apos;ve been invited to join a restaurant. Use the email address the owner added.</p>}
+      {invited && mode !== "forgot" && <p className="mt-2 text-soft">{mode === "up" ? "Choose a password to start working on their floor and kitchen." : "Sign in to join."}</p>}
       <form className="mt-5 space-y-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-        <Field label="Email"><input className="field" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Email" hint={invited ? "This invite only works for this address" : undefined}><input className={`field ${invited ? "!bg-ground" : ""}`} readOnly={invited} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         {mode !== "forgot" && <Field label="Password" hint={mode === "up" ? "At least 8 characters" : undefined}><input className="field" type="password" required minLength={mode === "up" ? 8 : undefined} autoComplete={mode === "up" ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}
         {error && <p role="alert" className="font-semibold text-chilli">{error}</p>}
-        <Button type="submit" tone="chilli" className="w-full">{{ in: "Sign in", up: "Create account", forgot: "Send reset link" }[mode]}</Button>
+        <Button type="submit" tone="chilli" className="w-full">{{ in: "Sign in", up: invited ? "Create account and join" : "Create account", forgot: "Send reset link" }[mode]}</Button>
       </form>
       <div className="mt-4 flex flex-wrap justify-between gap-x-4 font-semibold">
         <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => { setMode(mode === "in" ? "up" : "in"); setError(""); }}>{mode === "in" ? "Create an account" : "I have an account"}</button>
@@ -91,6 +121,7 @@ function Restaurants({ email }: { email: string }) {
   const [error, setError] = useState("");
   const [isSuper, setIsSuper] = useState(false);
   const joining = useRef(false);
+  const [wrong, setWrong] = useState<InviteInfo | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [tables, setTables] = useState(9);
@@ -101,6 +132,8 @@ function Restaurants({ email }: { email: string }) {
     const invite = pendingInvite();
     if (invite && !joining.current) {
       joining.current = true;
+      const info = await rpc<InviteInfo | null>("invite_info", { p_invite: invite }).catch(() => null);
+      if (info && info.email !== email.toLowerCase()) { setWrong(info); return; }
       try { const rid = await rpc<string>("accept_invite", { p_invite: invite }); store.remove(INVITE); router.replace(`/admin/${rid}`); return; }
       catch (e) { store.remove(INVITE); toast((e as Error).message, true); }
     }
@@ -110,10 +143,19 @@ function Restaurants({ email }: { email: string }) {
       if (!mine.length && config.is_super) { router.replace("/super"); return; } // runs the platform, not a restaurant
       setList(mine);
     } catch (e) { setError((e as Error).message); }
-  }, [router, toast]);
+  }, [router, toast, email]);
   useEffect(() => { void load(); }, [load]);
 
   if (error) return <Empty emoji="📡" title="Could not load your restaurants"><p>{error}</p><Button className="mt-5" onClick={load}>Try again</Button></Empty>;
+  if (wrong) return (
+    <Card>
+      <InviteCard invite={wrong} />
+      <h1 className="mt-6 text-3xl font-bold">This invite is for someone else</h1>
+      <p className="mt-2 [overflow-wrap:anywhere]">It was sent to <b>{wrong.email}</b>, and you&apos;re signed in as <b>{email}</b>.</p>
+      <Button tone="chilli" className="mt-5 w-full" onClick={() => supabase.auth.signOut()}>Switch account and join</Button>
+      <Button tone="plain" className="mt-3 w-full" onClick={() => { store.remove(INVITE); setWrong(null); void load(); }}>Stay as I am</Button>
+    </Card>
+  );
   if (!list) return <Loading />;
   if (list.length && !creating) return (
     <Card>

@@ -26,6 +26,13 @@ export default function FloorPage() {
   const [scale, setScale] = useState(0);
   const [wide, setWide] = useState(true);
   const ready = Boolean(live);
+  useEffect(() => {
+    // "Open on floor" from the Bills page
+    const id = new URLSearchParams(window.location.search).get("table");
+    if (!ready || !id) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    setPicked(id);
+  }, [ready]);
 
   useEffect(() => {
     const el = box.current;

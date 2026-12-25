@@ -156,7 +156,7 @@ export function GuestApp({ qr, token, reloadMenu, onLeave }: {
         <label className="mt-3 block"><span className="font-semibold">Note for the kitchen</span>
           <input className="field mt-1" value={note} maxLength={160} placeholder="Less spicy, no onion, allergies" onChange={(e) => setNote(e.target.value)} /></label>
         <Button tone="chilli" className="mt-5 w-full" disabled={!state.accepting} onClick={placeOrder}>Send to kitchen · {rupees(total)}</Button>
-        <p className="mt-3 text-center text-sm text-soft">Taxes are added on the bill. You can cancel until the staff accept.</p>
+        <p className="mt-3 text-center text-sm text-soft">Taxes and fees are added on the bill. You can cancel until the staff accept.</p>
       </Sheet>
 
       <Sheet open={callOpen} onClose={() => setCallOpen(false)} title="What do you need?">
