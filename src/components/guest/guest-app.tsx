@@ -22,7 +22,9 @@ export function GuestApp({ qr, token, reloadMenu, onLeave }: {
 }) {
   const toast = useToast();
   const act = useAction();
-  const [tab, setTab] = useState<Tab>("menu");
+  // survives a pull-to-refresh
+  const [tab, setTabState] = useState<Tab>(() => { const t = store.get(`chatpat:tab:${token}`); return t === "table" || t === "bill" ? t : "menu"; });
+  const setTab = (t: Tab) => { setTabState(t); store.set(`chatpat:tab:${token}`, t); };
   const [cartOpen, setCartOpen] = useState(false);
   const [callOpen, setCallOpen] = useState(false);
   const [burst, setBurst] = useState<string[] | null>(null);

@@ -30,6 +30,14 @@ export function BillView({ state, token, refresh, onMenu }: { state: TableState;
   const act = useAction();
   const [paying, setPaying] = useState(false);
   const left = useRef(false); // true once they went to a UPI app, so closing the sheet must not let someone else pay too
+  const [asking, setAsking] = useState(false);
+  const [released, setReleased] = useState(false);
+  useEffect(() => {
+    // ask as soon as they come back from the UPI app
+    const back = () => { if (!document.hidden && left.current) { setPaying(false); setAsking(true); } };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
   const { bill } = state;
   const lines = state.orders.flatMap((o) => o.items.map((i) => ({ ...i, guest: o.guest_id }))).filter((i) => isBilled(i.status));
   const merged = [...lines.reduce((m, i) => { const k = `${i.name}|${i.price}`; const e = m.get(k); if (e) e.qty += i.qty; else m.set(k, { ...i }); return m; }, new Map<string, (typeof lines)[number]>()).values()];
@@ -39,9 +47,14 @@ export function BillView({ state, token, refresh, onMenu }: { state: TableState;
   const claimed = state.payment?.status === "claimed" ? state.payment : null;
   const claimer = state.guests.find((g) => g.id === claimed?.guest_id);
   const payer = bill.paying && bill.paying !== state.me ? state.guests.find((g) => g.id === bill.paying) : null;
-  const startPaying = () => act(async () => { try { await rpc("start_payment", { p_token: token }); left.current = false; setPaying(true); } finally { await refresh(); } });
-  const stopPaying = () => { setPaying(false); if (!left.current) void rpc("stop_payment", { p_token: token }).then(refresh, () => {}); };
-  const claim = (method: PayMethod) => act(async () => { await rpc("claim_payment", { p_token: token, p_method: method }); setPaying(false); await refresh(); }, "The staff have been told");
+  const startPaying = () => act(async () => {
+    try { await rpc("start_payment", { p_token: token }); left.current = false; setReleased(false); setAsking(false); setPaying(true); } finally { await refresh(); }
+  });
+  const release = () => act(async () => { await rpc("stop_payment", { p_token: token }); left.current = false; setReleased(true); setAsking(false); await refresh(); });
+  const stopPaying = () => { setPaying(false); if (left.current) setAsking(true); else void release(); };
+  const claim = (method: PayMethod) => act(async () => { await rpc("claim_payment", { p_token: token, p_method: method }); setPaying(false); setAsking(false); left.current = false; await refresh(); }, "The staff have been told");
+  // still holding the bill but nothing on screen: they refreshed the page halfway through
+  const unfinished = bill.paying === state.me && !paying && !asking && !released;
 
   return (
     <div className="p-4">
@@ -76,6 +89,8 @@ export function BillView({ state, token, refresh, onMenu }: { state: TableState;
           <p className="mt-1">{claimed.method === "upi" ? `${claimer?.id === state.me ? "You" : claimer?.name ?? "Someone"} paid ${rupees(claimed.amount)} by UPI. This page updates when it is confirmed.` : `Someone will come to collect ${rupees(claimed.amount)}.`}</p>
           {claimer?.id === state.me && <button type="button" className="mt-2 min-h-11 font-semibold underline underline-offset-4" onClick={startPaying}>Pay another way</button>}
         </div>
+      ) : unfinished ? (
+        <section className="mt-6 rounded-3xl bg-marigold/30 p-5"><h3 className="mb-3 text-xl font-bold">Did your payment go through?</h3><PaidQuestion onPaid={() => claim("upi")} onRetry={startPaying} onRelease={release} /></section>
       ) : (
         <>
           <Button tone="leaf" className="mt-6 w-full" disabled={bill.waiting > 0 || Boolean(payer)} onClick={startPaying}>{payer ? `${payer.avatar} ${payer.name} is paying` : `Pay ${rupees(bill.total)}`}</Button>
@@ -83,6 +98,18 @@ export function BillView({ state, token, refresh, onMenu }: { state: TableState;
         </>
       )}
       <PaySheet open={paying} onClose={stopPaying} state={state} onClaim={claim} onLeave={() => { left.current = true; }} />
+      <Sheet open={asking} onClose={() => setAsking(false)} title="Did your payment go through?"><PaidQuestion onPaid={() => claim("upi")} onRetry={startPaying} onRelease={release} /></Sheet>
+    </div>
+  );
+}
+
+function PaidQuestion({ onPaid, onRetry, onRelease }: { onPaid: () => unknown; onRetry: () => unknown; onRelease: () => unknown }) {
+  return (
+    <div className="space-y-3 pb-2">
+      <p>Check your UPI app if you&apos;re not sure. Until you answer, others at the table have to wait up to 5 minutes to pay.</p>
+      <Button tone="leaf" className="w-full" onClick={onPaid}>Yes, I&apos;ve paid</Button>
+      <Button tone="plain" className="w-full" onClick={onRetry}>No, try again</Button>
+      <Button tone="plain" className="w-full" onClick={onRelease}>No, let someone else pay</Button>
     </div>
   );
 }
